@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DaiP智能聊天室</title>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Arial', sans-serif;
+            background: #f0f2f5;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .header h1 {
+            font-size: 24px;
+        }
+        
+        .logout-btn {
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        
+        .chat-container {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+        }
+        
+        .sidebar {
+            width: 250px;
+            background: white;
+            border-right: 1px solid #e0e0e0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .sidebar h3 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 16px;
+        }
+        
+        .online-count {
+            color: #667eea;
+            font-size: 14px;
+            font-weight: normal;
+        }
+        
+        .online-users {
+            list-style: none;
+        }
+        
+        .user-item {
+            padding: 8px 12px;
+            color: #555;
+            font-size: 14px;
+            border: 2px solid transparent;
+            border-radius: 8px;
+            margin-bottom: 8px;
+            transition: all 0.2s ease;
+            position: relative;
+        }
+        
+        .user-item::before {
+            content: '';
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            background-color: #28a745;
+            border-radius: 50%;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+        
+        .user-item:hover {
+            background-color: #f0f0f0;
+            border-color: #667eea;
+        }
+        
+        .user-own {
+            border-color: #28a745;
+            background-color: rgba(40, 167, 69, 0.1);
+            color: #155724;
+            font-weight: bold;
+        }
+        
+        .user-own::before {
+            background-color: #28a745;
+        }
+        
+        .online-users {
+            list-style: none;
+            flex: 1;
+            overflow-y: auto;
+        }
+        
+        .system-messages-container {
+            margin-top: 20px;
+            border-top: 1px solid #e0e0e0;
+            padding-top: 15px;
+        }
+        
+        .system-messages-container h4 {
+            color: #333;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+        
+        .system-messages {
+            max-height: 150px; /* 固定最大高度 */
+            overflow-y: auto;
+            background-color: #f8f9fa;
+            border-radius: 8px;
+            padding: 10px;
+            font-size: 12px;
+        }
+        
+        .system-message {
+            margin-bottom: 8px;
+            padding: 5px 8px;
+            background-color: white;
+            border-radius: 4px;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+            color: #666;
+        }
+        
+        .chat-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .messages {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            background: #fafafa;
+        }
+        
+        .message {
+            margin-bottom: 15px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            max-width: 80%;
+        }
+        
+        .message-sender {
+            font-weight: bold;
+            color: #667eea;
+            margin-bottom: 5px;
+        }
+        
+        .message-content {
+            background: white;
+            padding: 12px 15px;
+            border-radius: 10px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            word-wrap: break-word;
+        }
+        
+        .message-ai {
+            align-items: flex-start;
+        }
+        
+        .message-ai .message-sender {
+            color: #e74c3c;
+        }
+        
+        .message-ai .message-content {
+            background: #fff3f3;
+        }
+        
+        .message-movie .message-content {
+            padding: 0;
+            background: transparent;
+            box-shadow: none;
+        }
+        
+        .message-own {
+            align-self: flex-end;
+            align-items: flex-end;
+        }
+        
+        .message-own .message-content {
+            background: #d4edda;
+            color: #155724;
+        }
+        
+        .message-own .message-sender {
+            color: #155724;
+            text-align: right;
+        }
+        
+        .message-movie iframe {
+            width: 100%;
+            height: 315px;
+            border-radius: 10px;
+            border: 1px solid #e0e0e0;
+        }
+        
+        .input-area {
+            padding: 20px;
+            background: white;
+            border-top: 1px solid #e0e0e0;
+        }
+        
+        .input-form {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .message-input {
+            flex: 1;
+            padding: 12px 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 25px;
+            font-size: 14px;
+            resize: none;
+            height: 50px;
+        }
+        
+        .message-input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        .send-btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 0 20px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .input-container {
+            position: relative;
+            flex: 1;
+            display: flex;
+            align-items: center;
+        }
+        
+        .message-input {
+            flex: 1;
+            margin-right: 10px;
+            resize: none;
+        }
+        
+        .input-actions {
+            display: flex;
+            gap: 5px;
+            margin-left: 10px;
+        }
+        
+        .emoji-btn {
+            background: none;
+            border: none;
+            font-size: 20px;
+            cursor: pointer;
+            padding: 5px 10px;
+            border-radius: 50%;
+            transition: background-color 0.2s;
+            align-self: flex-end;
+            margin-bottom: 10px;
+        }
+        
+        .emoji-btn:hover {
+            background-color: #f0f0f0;
+        }
+        
+        .emoji-picker {
+            position: absolute;
+            bottom: 70px;
+            right: 0;
+            background: white;
+            border: 1px solid #e0e0e0;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            width: 250px;
+            max-height: 200px;
+            overflow-y: auto;
+            z-index: 1000;
+        }
+        
+        .emoji-grid {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            gap: 8px;
+            padding: 10px;
+        }
+        
+        .emoji-item {
+            font-size: 20px;
+            cursor: pointer;
+            padding: 5px;
+            border-radius: 5px;
+            text-align: center;
+            transition: all 0.2s;
+        }
+        
+        .emoji-item:hover {
+            background-color: #f0f0f0;
+            transform: scale(1.2);
+        }
+        
+        /* @提及样式 */
+        .mention-list {
+            position: absolute;
+            bottom: 70px;
+            right: 0;
+            background: white;
+            border: 1px solid #e0e0e0;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            width: 200px;
+            max-height: 150px;
+            overflow-y: auto;
+            z-index: 1000;
+        }
+        
+        .mention-item {
+            padding: 8px 12px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            font-size: 14px;
+        }
+        
+        .mention-item:hover {
+            background-color: #f0f0f0;
+        }
+        
+        .mention-item.active {
+            background-color: #e3f2fd;
+        }
+        
+        .system-message {
+            text-align: center;
+            color: #999;
+            font-size: 12px;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>DaiP智能聊天室</h1>
+        <button class="logout-btn" onclick="window.location.href='/logout'">退出</button>
+    </div>
+    
+    <div class="chat-container">
+        <div class="sidebar">
+            <h3>在线用户 <span class="online-count">({{ online_users|length }})</span></h3>
+            <ul class="online-users" id="online-users">
+                {% for user in online_users %}
+                    <li class="user-item{% if user == username %} user-own{% endif %}">{{ user }}</li>
+                {% endfor %}
+            </ul>
+            
+            <div class="system-messages-container">
+                <h4>系统消息</h4>
+                <div class="system-messages" id="system-messages">
+                </div>
+            </div>
+        </div>
+        
+        <div class="chat-area">
+            <div class="messages" id="messages">
+                {% for message in messages %}
+                    {% if message[4] == 'ai' %}
+                        <div class="message message-ai">
+                            <div class="message-sender">{{ message[1] }}</div>
+                            <div class="message-content">{{ message[2] }}</div>
+                        </div>
+                    {% elif message[4] == 'movie' %}
+                        <div class="message message-movie">
+                            <div class="message-sender">{{ message[1] }}</div>
+                            <div class="message-content">
+                                <iframe src="{{ message[2] }}" frameborder="0" allowfullscreen></iframe>
+                            </div>
+                        </div>
+                    {% else %}
+                        <div class="message {% if message[1] == username %}message-own{% endif %}">
+                            <div class="message-sender">{{ message[1] }}</div>
+                            <div class="message-content">{{ message[2] }}</div>
+                        </div>
+                    {% endif %}
+                {% endfor %}
+            </div>
+            
+            <div class="input-area">
+                <form class="input-form" id="message-form">
+                    <div class="input-container">
+                        <textarea 
+                            class="message-input" 
+                            id="message-input" 
+                            placeholder="输入消息... (@电影 url 或 @川小农 消息)"
+                            required
+                        ></textarea>
+                        <div class="input-actions">
+                            <button type="button" class="emoji-btn" id="emoji-btn">😊</button>
+                        </div>
+                        <!-- @提及用户列表 -->
+                        <div class="mention-list" id="mention-list" style="display: none;">
+                            <!-- 用户列表将通过JavaScript动态生成 -->
+                        </div>
+                    </div>
+                    <button type="submit" class="send-btn">发送</button>
+                </form>
+                <!-- 表情包选择面板 -->
+                <div class="emoji-picker" id="emoji-picker" style="display: none;">
+                    <div class="emoji-grid" id="emoji-grid">
+                        <!-- 表情将通过JavaScript动态生成 -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        const username = '{{ username }}';
+        console.log('Socket.IO available:', typeof io !== 'undefined');
+        const socket = io();
+        
+        // 调试WebSocket连接状态
+        socket.on('connect', function() {
+            console.log('WebSocket连接成功');
+        });
+        
+        socket.on('connect_error', function(error) {
+            console.log('WebSocket连接错误:', error);
+        });
+        
+        socket.on('disconnect', function() {
+            console.log('WebSocket连接断开');
+        });
+        const messagesDiv = document.getElementById('messages');
+        const messageInput = document.getElementById('message-input');
+        const onlineUsersList = document.getElementById('online-users');
+        const systemMessagesDiv = document.getElementById('system-messages');
+        
+        // 获取表单元素
+        const messageForm = document.getElementById('message-form');
+        
+        // 发送消息
+        function sendMessage(event) {
+            if (event) {
+                event.preventDefault();
+            }
+            const content = messageInput.value.trim();
+            if (content) {
+                console.log('发送消息:', content);
+                socket.emit('message', { content: content });
+                messageInput.value = '';
+            }
+        }
+        
+        // 添加回车键发送消息功能
+        messageInput.addEventListener('keydown', function(event) {
+            // 当按下回车键且没有按住Shift键时发送消息
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                sendMessage();
+            }
+        });
+        
+        // 绑定表单提交事件
+        messageForm.addEventListener('submit', sendMessage);
+        
+        // 接收消息
+        socket.on('message', function(data) {
+            console.log('收到消息:', data);
+            const messageDiv = document.createElement('div');
+            
+            // 检查是否是自己发送的消息
+            const isOwnMessage = data.sender === username;
+            let messageClass = 'message';
+            
+            if (data.command_type === 'ai') {
+                messageClass = 'message message-ai';
+            } else if (data.command_type === 'movie') {
+                messageClass = 'message message-movie';
+            } else if (isOwnMessage) {
+                messageClass = 'message message-own';
+            }
+            
+            messageDiv.className = messageClass;
+            
+            if (data.command_type === 'ai') {
+                messageDiv.innerHTML = `
+                    <div class="message-sender">${data.sender}</div>
+                    <div class="message-content">${data.content}</div>
+                `;
+            } else if (data.command_type === 'movie') {
+                messageDiv.innerHTML = `
+                    <div class="message-sender">${data.sender}</div>
+                    <div class="message-content">
+                        <iframe src="${data.content}" frameborder="0" allowfullscreen></iframe>
+                    </div>
+                `;
+            } else {
+                messageDiv.innerHTML = `
+                    <div class="message-sender">${data.sender}</div>
+                    <div class="message-content">${data.content}</div>
+                `;
+            }
+            
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        });
+        
+        // 用户加入
+        socket.on('user_join', function(data) {
+            const systemMessage = document.createElement('div');
+            systemMessage.className = 'system-message';
+            systemMessage.textContent = `${data.username} 加入了聊天室`;
+            systemMessagesDiv.appendChild(systemMessage);
+            // 自动滚动到底部
+            systemMessagesDiv.scrollTop = systemMessagesDiv.scrollHeight;
+        });
+        
+        // 用户离开
+        socket.on('user_leave', function(data) {
+            const systemMessage = document.createElement('div');
+            systemMessage.className = 'system-message';
+            systemMessage.textContent = `${data.username} 离开了聊天室`;
+            systemMessagesDiv.appendChild(systemMessage);
+            // 自动滚动到底部
+            systemMessagesDiv.scrollTop = systemMessagesDiv.scrollHeight;
+        });
+        
+        // 更新在线用户列表
+        socket.on('online_users', function(users) {
+            onlineUsersList.innerHTML = '';
+            // 更新在线人数
+            const onlineCount = document.querySelector('.online-count');
+            if (onlineCount) {
+                onlineCount.textContent = `(${users.length})`;
+            }
+            users.forEach(function(user) {
+                const li = document.createElement('li');
+                li.className = `user-item${user === username ? ' user-own' : ''}`;
+                li.innerHTML = `${user}`;
+                onlineUsersList.appendChild(li);
+            });
+        });
+        
+        // 表情包系统
+        // 定义常用表情列表
+        const emojis = [
+            '😊', '😂', '😍', '🤔', '😅', '😎', '😭', '😱',
+            '🤣', '😁', '😢', '😡', '🤯', '🤩', '😴', '🤤',
+            '😋', '😷', '🤒', '🤕', '🤢', '🤮', '🤧', '🥵',
+            '🥶', '🥳', '🥺', '🤠', '🤡', '🤥', '🤫', '🤭',
+            '🙄', '😬', '🤥', '😔', '😪', '🤤', '😴', '😷',
+            '🤒', '🤕', '🤢', '🤮', '🤧', '🥵', '🥶', '🥳',
+            '🥺', '🤠', '🤡', '🤥', '🤫', '🤭', '🙄', '😬'
+        ];
+        
+        // 初始化表情包选择面板
+        const emojiPicker = document.getElementById('emoji-picker');
+        const emojiGrid = document.getElementById('emoji-grid');
+        const emojiBtn = document.getElementById('emoji-btn');
+        
+        // 动态生成表情图标
+        emojis.forEach(emoji => {
+            const emojiItem = document.createElement('div');
+            emojiItem.className = 'emoji-item';
+            emojiItem.textContent = emoji;
+            emojiItem.title = emoji;
+            emojiItem.addEventListener('click', () => {
+                // 将表情插入到输入框
+                const start = messageInput.selectionStart;
+                const end = messageInput.selectionEnd;
+                const text = messageInput.value;
+                messageInput.value = text.substring(0, start) + emoji + text.substring(end);
+                // 移动光标到表情后面
+                messageInput.selectionStart = messageInput.selectionEnd = start + emoji.length;
+                messageInput.focus();
+                // 关闭表情面板
+                emojiPicker.style.display = 'none';
+            });
+            emojiGrid.appendChild(emojiItem);
+        });
+        
+        // 表情按钮点击事件
+        emojiBtn.addEventListener('click', () => {
+            emojiPicker.style.display = emojiPicker.style.display === 'none' ? 'block' : 'none';
+        });
+        
+        // 点击页面其他地方关闭表情面板
+        document.addEventListener('click', (e) => {
+            if (!emojiPicker.contains(e.target) && e.target !== emojiBtn) {
+                emojiPicker.style.display = 'none';
+            }
+            if (!mentionList.contains(e.target)) {
+                mentionList.style.display = 'none';
+            }
+        });
+        
+        // @提及功能
+        const mentionList = document.getElementById('mention-list');
+        let currentUsers = [];
+        let mentionIndex = -1;
+        let mentionPrefix = '';
+        
+        // 获取当前在线用户列表（初始值）
+        currentUsers = {{ online_users|tojson }};
+        
+        // 监听输入框输入事件
+        messageInput.addEventListener('input', (e) => {
+            const text = messageInput.value;
+            const cursorPos = messageInput.selectionStart;
+            
+            // 查找最后一个@符号的位置
+            const lastAtPos = text.lastIndexOf('@', cursorPos - 1);
+            
+            // 如果找到@符号，且@符号后面没有空格或换行
+            if (lastAtPos !== -1) {
+                const nextSpacePos = text.indexOf(' ', lastAtPos);
+                const nextNewLinePos = text.indexOf('\n', lastAtPos);
+                const endPos = Math.min(
+                    nextSpacePos !== -1 ? nextSpacePos : cursorPos,
+                    nextNewLinePos !== -1 ? nextNewLinePos : cursorPos
+                );
+                
+                // 提取@后面的文本
+                mentionPrefix = text.substring(lastAtPos + 1, endPos);
+                
+                // 如果@在单词开头，显示用户列表
+                if (lastAtPos === 0 || /\s/.test(text[lastAtPos - 1])) {
+                    showMentionList(mentionPrefix);
+                } else {
+                    mentionList.style.display = 'none';
+                }
+            } else {
+                mentionList.style.display = 'none';
+            }
+        });
+        
+        // 监听键盘事件
+        messageInput.addEventListener('keydown', (e) => {
+            const mentionItems = mentionList.querySelectorAll('.mention-item');
+            
+            // 如果提及列表可见
+            if (mentionList.style.display !== 'none') {
+                switch (e.key) {
+                    case 'ArrowUp':
+                        e.preventDefault();
+                        mentionIndex = Math.max(0, mentionIndex - 1);
+                        updateMentionSelection(mentionItems);
+                        break;
+                    case 'ArrowDown':
+                        e.preventDefault();
+                        mentionIndex = Math.min(mentionItems.length - 1, mentionIndex + 1);
+                        updateMentionSelection(mentionItems);
+                        break;
+                    case 'Enter':
+                    case 'Tab':
+                        e.preventDefault();
+                        if (mentionIndex >= 0 && mentionIndex < mentionItems.length) {
+                            selectMention(mentionItems[mentionIndex]);
+                        }
+                        break;
+                    case 'Escape':
+                        mentionList.style.display = 'none';
+                        mentionIndex = -1;
+                        break;
+                }
+            }
+        });
+        
+        // 显示提及用户列表
+        function showMentionList(prefix) {
+            mentionList.innerHTML = '';
+            mentionIndex = -1;
+            
+            // 过滤用户列表
+            const filteredUsers = currentUsers.filter(user => 
+                user.toLowerCase().includes(prefix.toLowerCase())
+            );
+            
+            if (filteredUsers.length > 0) {
+                filteredUsers.forEach(user => {
+                    const mentionItem = document.createElement('div');
+                    mentionItem.className = 'mention-item';
+                    mentionItem.textContent = user;
+                    mentionItem.addEventListener('click', () => selectMention(mentionItem));
+                    mentionList.appendChild(mentionItem);
+                });
+                mentionList.style.display = 'block';
+            } else {
+                mentionList.style.display = 'none';
+            }
+        }
+        
+        // 更新提及选择
+        function updateMentionSelection(items) {
+            items.forEach((item, index) => {
+                item.classList.toggle('active', index === mentionIndex);
+            });
+        }
+        
+        // 选择提及用户
+        function selectMention(item) {
+            const userName = item.textContent;
+            const text = messageInput.value;
+            const cursorPos = messageInput.selectionStart;
+            const lastAtPos = text.lastIndexOf('@', cursorPos - 1);
+            
+            if (lastAtPos !== -1) {
+                const nextSpacePos = text.indexOf(' ', lastAtPos);
+                const nextNewLinePos = text.indexOf('\n', lastAtPos);
+                const endPos = Math.min(
+                    nextSpacePos !== -1 ? nextSpacePos : cursorPos,
+                    nextNewLinePos !== -1 ? nextNewLinePos : cursorPos
+                );
+                
+                // 替换@+前缀为@+用户名
+                const newText = text.substring(0, lastAtPos) + '@' + userName + ' ' + text.substring(endPos);
+                messageInput.value = newText;
+                
+                // 移动光标到用户名后面
+                messageInput.selectionStart = messageInput.selectionEnd = lastAtPos + userName.length + 2;
+                messageInput.focus();
+                
+                // 关闭提及列表
+                mentionList.style.display = 'none';
+                mentionIndex = -1;
+            }
+        }
+        
+        // 更新在线用户列表（用于@提及）
+        socket.on('online_users', function(users) {
+            currentUsers = users;
+        });
+        
+        // 输入框自动调整高度
+        function autoResizeTextarea() {
+            const textarea = messageInput;
+            textarea.style.height = 'auto'; // 重置高度，以便正确计算滚动高度
+            const maxHeight = 120; // 最大高度，防止输入框过高
+            const minHeight = 50; // 最小高度
+            const scrollHeight = textarea.scrollHeight;
+            textarea.style.height = `${Math.min(maxHeight, Math.max(minHeight, scrollHeight))}px`;
+        }
+        
+        // 初始化时调整一次
+        autoResizeTextarea();
+        
+        // 监听输入事件，自动调整高度
+        messageInput.addEventListener('input', autoResizeTextarea);
+        messageInput.addEventListener('change', autoResizeTextarea);
+        messageInput.addEventListener('keydown', autoResizeTextarea);
+        messageInput.addEventListener('paste', autoResizeTextarea);
+        
+        // 聚焦输入框
+        messageInput.focus();
+    </script>
+    
+</body>
+</html>
